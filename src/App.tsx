@@ -297,6 +297,28 @@ export function App() {
     };
   }, []);
 
+  // Idle-prefetch lazy Dashboard & Whitelist chunks so airplane/offline mode works after initial load
+  useEffect(() => {
+    const prefetchLazyChunks = () => {
+      void import('./components/DashboardStats').catch(() => {});
+      void import('./components/SnapshotSelector').catch(() => {});
+      void import('./components/AccountTable').catch(() => {});
+      void import('./components/WhitelistModal').catch(() => {});
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(prefetchLazyChunks);
+      return () => {
+        window.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timerId = window.setTimeout(prefetchLazyChunks, 300);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, []);
+
   useEffect(() => {
     smoothScrollTo(0, { immediate: true });
     refreshScrollTriggers();

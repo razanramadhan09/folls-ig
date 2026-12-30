@@ -209,7 +209,7 @@ export function UploadDropzone({
                     id="archive-file-input"
                     type="file"
                     multiple
-                    accept=".zip,.json"
+                    accept=".zip,.json,application/zip,application/x-zip-compressed,application/json"
                     className="sr-only"
                     onChange={(e) => void handleFiles(e.target.files)}
                   />
