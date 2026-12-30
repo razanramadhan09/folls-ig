@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#F4EBDD" />
+  <line x1="96" y1="0" x2="96" y2="630" stroke="#1B1814" stroke-opacity="0.12" />
+  <line x1="348" y1="0" x2="348" y2="630" stroke="#1B1814" stroke-opacity="0.12" />
+  <line x1="600" y1="0" x2="600" y2="630" stroke="#1B1814" stroke-opacity="0.12" />
+  <line x1="852" y1="0" x2="852" y2="630" stroke="#1B1814" stroke-opacity="0.12" />
+  <line x1="1104" y1="0" x2="1104" y2="630" stroke="#1B1814" stroke-opacity="0.12" />
+  <polygon
+    points="126,112 130.5,126.5 145,131 130.5,135.5 126,150 121.5,135.5 107,131 121.5,126.5"
+    fill="#A4461F"
+  />
+  <text x="164" y="138" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="3.5" fill="#A4461F">01 FOLLS</text>
+  <text x="120" y="290" font-family="Georgia, serif" font-size="84" fill="#1B1814">Analisis pengikut</text>
+  <text x="120" y="384" font-family="Georgia, serif" font-size="84" fill="#1B1814">Instagram lokal.</text>
+  <text x="120" y="468" font-family="Arial, Helvetica, sans-serif" font-size="28" fill="#656058">100% diproses di browser dari arsip resmi Meta (ZIP/JSON) tanpa server.</text>
+</svg>

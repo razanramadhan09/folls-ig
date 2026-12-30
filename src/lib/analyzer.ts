@@ -172,17 +172,20 @@ export function formatUnixDate(tsSeconds: number | null): string {
   }
 }
 
+const CSV_FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+
 function escapeCsvCell(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  const neutralized = CSV_FORMULA_PREFIX_RE.test(value) ? `'${value}` : value;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
   }
-  return value;
+  return neutralized;
 }
 
 export function buildAccountsCsv(accounts: readonly IgAccount[]): string {
   const headers = ['Username', 'Profil Instagram', 'Tanggal'];
   const rows = accounts.map((acc) => [
-    `@${acc.username}`,
+    acc.username,
     acc.href,
     formatUnixDate(acc.timestamp),
   ]);

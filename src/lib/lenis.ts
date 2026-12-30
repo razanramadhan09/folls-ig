@@ -5,6 +5,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 gsap.registerPlugin(ScrollTrigger);
 
 let activeLenis: Lenis | null = null;
+let pauseDepth = 0;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined') return true;
@@ -12,38 +13,81 @@ export function prefersReducedMotion(): boolean {
 }
 
 export function initLenisSmoothScroll(): () => void {
-  if (typeof window === 'undefined' || prefersReducedMotion()) {
+  if (typeof window === 'undefined') {
     return () => {};
   }
 
-  const lenis = new Lenis({
-    duration: 1.05,
-    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-    smoothWheel: true,
-    touchMultiplier: 1.4,
-  });
+  const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let teardownCurrent: (() => void) | null = null;
 
-  activeLenis = lenis;
+  const startInstance = () => {
+    if (teardownCurrent || mql.matches) return;
 
-  const onScroll = () => {
-    ScrollTrigger.update();
+    const lenis = new Lenis({
+      duration: 1.05,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      touchMultiplier: 1.4,
+    });
+
+    activeLenis = lenis;
+    if (pauseDepth > 0) {
+      lenis.stop();
+    }
+
+    const onScroll = () => {
+      ScrollTrigger.update();
+    };
+    lenis.on('scroll', onScroll);
+
+    const onTick = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(onTick);
+    gsap.ticker.lagSmoothing(0);
+
+    teardownCurrent = () => {
+      gsap.ticker.remove(onTick);
+      lenis.off('scroll', onScroll);
+      lenis.destroy();
+      if (activeLenis === lenis) {
+        activeLenis = null;
+      }
+      teardownCurrent = null;
+    };
   };
-  lenis.on('scroll', onScroll);
 
-  const onTick = (time: number) => {
-    lenis.raf(time * 1000);
+  const stopInstance = () => {
+    teardownCurrent?.();
   };
-  gsap.ticker.add(onTick);
-  gsap.ticker.lagSmoothing(0);
 
-  return () => {
-    gsap.ticker.remove(onTick);
-    lenis.off('scroll', onScroll);
-    lenis.destroy();
-    if (activeLenis === lenis) {
-      activeLenis = null;
+  const handlePreferenceChange = (e: MediaQueryListEvent) => {
+    if (e.matches) {
+      stopInstance();
+    } else {
+      startInstance();
     }
   };
+
+  startInstance();
+  mql.addEventListener('change', handlePreferenceChange);
+
+  return () => {
+    mql.removeEventListener('change', handlePreferenceChange);
+    stopInstance();
+  };
+}
+
+export function pauseLenis(): void {
+  pauseDepth += 1;
+  activeLenis?.stop();
+}
+
+export function resumeLenis(): void {
+  pauseDepth = Math.max(0, pauseDepth - 1);
+  if (pauseDepth === 0) {
+    activeLenis?.start();
+  }
 }
 
 export function smoothScrollTo(

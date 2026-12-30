@@ -4,6 +4,44 @@ import { normalizeUsername } from './parser';
 
 const DB_NAME = 'folls-analyzer-db';
 const DB_VERSION = 1;
+const SYNC_CHANNEL_NAME = 'folls-storage-sync';
+
+export type StorageSyncKind = 'snapshots' | 'whitelist' | 'all';
+
+function notifyStorageChange(kind: StorageSyncKind): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    channel.postMessage({ kind, ts: Date.now() });
+    channel.close();
+  } catch {
+    // Ignore BroadcastChannel errors in restricted contexts
+  }
+}
+
+export function subscribeToStorageChanges(
+  onChange: (kind: StorageSyncKind) => void
+): () => void {
+  if (typeof BroadcastChannel === 'undefined') {
+    return () => {};
+  }
+  try {
+    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    const handler = (event: MessageEvent<{ kind?: StorageSyncKind }>) => {
+      const kind = event.data?.kind;
+      if (kind === 'snapshots' || kind === 'whitelist' || kind === 'all') {
+        onChange(kind);
+      }
+    };
+    channel.addEventListener('message', handler);
+    return () => {
+      channel.removeEventListener('message', handler);
+      channel.close();
+    };
+  } catch {
+    return () => {};
+  }
+}
 
 interface FollsDBSchema extends DBSchema {
   snapshots: {
@@ -124,6 +162,7 @@ export async function saveSnapshot(snapshot: Snapshot): Promise<{ persisted: boo
 
   try {
     await db.put('snapshots', snapshot);
+    notifyStorageChange('snapshots');
     return { persisted: true };
   } catch {
     storageUnavailable = true;
@@ -150,6 +189,7 @@ export async function renameSnapshot(id: string, newLabel: string): Promise<Snap
     const updated: Snapshot = { ...existing, label: trimmed };
     await db.put('snapshots', updated);
     memorySnapshots.set(id, updated);
+    notifyStorageChange('snapshots');
     return updated;
   } catch {
     storageUnavailable = true;
@@ -169,6 +209,7 @@ export async function deleteSnapshot(id: string): Promise<void> {
 
   try {
     await db.delete('snapshots', id);
+    notifyStorageChange('snapshots');
   } catch {
     storageUnavailable = true;
   }
@@ -214,6 +255,7 @@ export async function addToWhitelist(rawUsername: string): Promise<string[]> {
   if (db) {
     try {
       await db.put('whitelist', { username, addedAt: Date.now() });
+      notifyStorageChange('whitelist');
     } catch {
       storageUnavailable = true;
     }
@@ -236,6 +278,7 @@ export async function removeFromWhitelist(rawUsername: string): Promise<string[]
   if (db) {
     try {
       await db.delete('whitelist', username);
+      notifyStorageChange('whitelist');
     } catch {
       storageUnavailable = true;
     }
@@ -255,6 +298,7 @@ export async function clearAllLocalData(): Promise<void> {
   try {
     await db.clear('snapshots');
     await db.clear('whitelist');
+    notifyStorageChange('all');
   } catch {
     storageUnavailable = true;
   }

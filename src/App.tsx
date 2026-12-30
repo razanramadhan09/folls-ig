@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import type { AccountTab, Snapshot } from './types/instagram';
 import { analyzeArchive, diffSnapshots } from './lib/analyzer';
 import { ArchiveValidationError } from './lib/parser';
-import { processUploadedFiles, type ProcessProgress } from './lib/zip-client';
+import {
+  isAbortError,
+  processUploadedFiles,
+  type ProcessProgress,
+} from './lib/zip-client';
 import {
   initLenisSmoothScroll,
   refreshScrollTriggers,
@@ -14,22 +18,139 @@ import {
   clearAllLocalData,
   createSnapshotFromArchive,
   deleteSnapshot,
+  isStorageAvailable,
   listSnapshots,
   listWhitelist,
   removeFromWhitelist,
   renameSnapshot,
   saveSnapshot,
+  subscribeToStorageChanges,
 } from './lib/storage';
 import { createDemoSnapshots } from './lib/demo-data';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { UploadDropzone, type UploadErrorState } from './components/UploadDropzone';
-import { DashboardStats } from './components/DashboardStats';
-import { SnapshotSelector } from './components/SnapshotSelector';
-import { AccountTable } from './components/AccountTable';
-import { WhitelistModal } from './components/WhitelistModal';
+
+const DashboardStats = lazy(() =>
+  import('./components/DashboardStats').then((m) => ({ default: m.DashboardStats }))
+);
+const SnapshotSelector = lazy(() =>
+  import('./components/SnapshotSelector').then((m) => ({ default: m.SnapshotSelector }))
+);
+const AccountTable = lazy(() =>
+  import('./components/AccountTable').then((m) => ({ default: m.AccountTable }))
+);
+const WhitelistModal = lazy(() =>
+  import('./components/WhitelistModal').then((m) => ({ default: m.WhitelistModal }))
+);
+
+function DashboardLoadingSkeleton({ label = 'Memuat dashboard...' }: { label?: string }) {
+  return (
+    <section
+      aria-label={label}
+      aria-busy="true"
+      className="wf-paper-section"
+      style={{ paddingTop: 'clamp(1.75rem, 4vw, 4rem)', paddingBottom: 'var(--wf-section-y)' }}
+    >
+      <div className="wf-hairline-backdrop" aria-hidden="true">
+        <div className="wf-hairline-col" />
+        <div className="wf-hairline-col" />
+        <div className="wf-hairline-col" />
+        <div className="wf-hairline-col" />
+      </div>
+      <div className="wf-container min-h-[60dvh]">
+        <p role="status" className="sr-only">
+          {label}
+        </p>
+        <div className="wf-grid-4">
+          <div className="wf-cell col-span-2 min-[720px]:col-span-1">
+            <div className="h-4 w-28 animate-pulse rounded bg-[rgba(27,24,20,0.1)]" />
+          </div>
+          <div className="wf-cell col-span-2 min-[720px]:col-span-3 min-[1100px]:col-span-2">
+            <div className="h-12 w-3/4 animate-pulse rounded bg-[rgba(27,24,20,0.1)]" />
+          </div>
+        </div>
+        <div className="wf-grid-4 mt-8 border-t border-[rgba(27,24,20,0.12)]">
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className={`wf-cell col-span-1 min-[720px]:col-span-2 min-[1100px]:col-span-1 ${
+                idx >= 2 ? 'border-t border-[rgba(27,24,20,0.12)] min-[1100px]:border-t-0' : ''
+              }`}
+            >
+              <div className="h-3 w-20 animate-pulse rounded bg-[rgba(27,24,20,0.1)]" />
+              <div className="mt-4 h-12 w-24 animate-pulse rounded bg-[rgba(27,24,20,0.12)]" />
+              <div className="mt-3 h-4 w-4/5 animate-pulse rounded bg-[rgba(27,24,20,0.08)]" />
+            </div>
+          ))}
+        </div>
+        <div className="wf-grid-4 border-y border-[rgba(27,24,20,0.12)]">
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className={`wf-cell col-span-1 min-[720px]:col-span-2 min-[1100px]:col-span-1 ${
+                idx >= 2 ? 'border-t border-[rgba(27,24,20,0.12)] min-[1100px]:border-t-0' : ''
+              }`}
+            >
+              <div className="h-3 w-20 animate-pulse rounded bg-[rgba(27,24,20,0.1)]" />
+              <div className="mt-3 h-7 w-16 animate-pulse rounded bg-[rgba(27,24,20,0.12)]" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const VALID_TABS: readonly AccountTab[] = [
+  'notFollowingBack',
+  'mutuals',
+  'fans',
+  'pendingRequests',
+  'recentUnfollowers',
+  'newFollowers',
+  'newFollowing',
+  'unfollowedByMe',
+];
+
+function readUrlNavState(): { view: 'upload' | 'dashboard' | null; tab: AccountTab | null } {
+  if (typeof window === 'undefined') return { view: null, tab: null };
+  const params = new URLSearchParams(window.location.search);
+  const rawView = params.get('view');
+  const rawTab = params.get('tab');
+  const view = rawView === 'upload' || rawView === 'dashboard' ? rawView : null;
+  const tab = VALID_TABS.includes(rawTab as AccountTab) ? (rawTab as AccountTab) : null;
+  return { view, tab };
+}
+
+function writeUrlNavState(view: 'upload' | 'dashboard', tab: AccountTab, mode: 'push' | 'replace'): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('view', view);
+  if (view === 'dashboard') {
+    url.searchParams.set('tab', tab);
+  } else {
+    url.searchParams.delete('tab');
+  }
+  const nextHref = `${url.pathname}${url.search}${url.hash}`;
+  const currentHref = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextHref === currentHref) return;
+  if (mode === 'push') {
+    window.history.pushState({ view, tab }, '', nextHref);
+  } else {
+    window.history.replaceState({ view, tab }, '', nextHref);
+  }
+}
+
+function isKnownAppPath(): boolean {
+  if (typeof window === 'undefined') return true;
+  const path = window.location.pathname;
+  return path === '/' || path === '/index.html';
+}
 
 export function App() {
+  const initialUrl = readUrlNavState();
+  const [isNotFoundPath, setIsNotFoundPath] = useState<boolean>(() => !isKnownAppPath());
   const [savedSnapshots, setSavedSnapshots] = useState<Snapshot[]>([]);
   const [savedWhitelist, setSavedWhitelist] = useState<string[]>([]);
   const [storageUnavailable, setStorageUnavailable] = useState(false);
@@ -38,24 +159,41 @@ export function App() {
   const [demoSnapshots, setDemoSnapshots] = useState<Snapshot[] | null>(null);
   const [demoWhitelist, setDemoWhitelist] = useState<string[]>([]);
 
-  const [activeView, setActiveView] = useState<'upload' | 'dashboard'>('upload');
+  const [activeView, setActiveView] = useState<'upload' | 'dashboard'>(
+    initialUrl.view ?? 'upload'
+  );
   const [activeSnapshotId, setActiveSnapshotId] = useState<string | null>(null);
   const [compareSnapshotId, setCompareSnapshotId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AccountTab>('notFollowingBack');
+  const [activeTab, setActiveTab] = useState<AccountTab>(initialUrl.tab ?? 'notFollowingBack');
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState<ProcessProgress | null>(null);
   const [uploadError, setUploadError] = useState<UploadErrorState | null>(null);
   const [isWhitelistOpen, setIsWhitelistOpen] = useState(false);
+  const [hasLoadedWhitelistModal, setHasLoadedWhitelistModal] = useState(false);
+  const uploadAbortRef = useRef<AbortController | null>(null);
+
+  const openWhitelistModal = () => {
+    setHasLoadedWhitelistModal(true);
+    setIsWhitelistOpen(true);
+  };
+
+  // Abort any in-flight Web Worker extraction if App unmounts
+  useEffect(() => {
+    return () => {
+      uploadAbortRef.current?.abort();
+      uploadAbortRef.current = null;
+    };
+  }, []);
 
   const isDemoMode = demoSnapshots !== null;
   const activeSnapshots = demoSnapshots ?? savedSnapshots;
   const activeWhitelist = isDemoMode ? demoWhitelist : savedWhitelist;
 
-  // Hydrate persisted snapshots & whitelist from IndexedDB on mount
+  // Hydrate persisted snapshots & whitelist from IndexedDB on mount + sync across browser tabs
   useEffect(() => {
     let cancelled = false;
-    async function hydrate() {
+    async function hydrate(initial: boolean) {
       const [snapsRes, wlRes] = await Promise.all([listSnapshots(), listWhitelist()]);
       if (cancelled) return;
 
@@ -63,29 +201,110 @@ export function App() {
       setSavedWhitelist(wlRes.usernames);
       setStorageUnavailable(!snapsRes.persisted || !wlRes.persisted);
 
-      if (snapsRes.snapshots.length > 0) {
-        setActiveSnapshotId(snapsRes.snapshots[0].id);
-        setCompareSnapshotId(snapsRes.snapshots[1]?.id ?? null);
-        setActiveView('dashboard');
+      if (initial) {
+        if (snapsRes.snapshots.length > 0) {
+          setActiveSnapshotId(snapsRes.snapshots[0].id);
+          setCompareSnapshotId(snapsRes.snapshots[1]?.id ?? null);
+          if (initialUrl.view !== 'upload' && isKnownAppPath()) {
+            setActiveView('dashboard');
+            writeUrlNavState('dashboard', initialUrl.tab ?? 'notFollowingBack', 'replace');
+          }
+        } else {
+          setActiveView('upload');
+          if (isKnownAppPath()) {
+            writeUrlNavState('upload', 'notFollowingBack', 'replace');
+          }
+        }
+        setIsHydrating(false);
+      } else if (snapsRes.snapshots.length === 0) {
+        setActiveSnapshotId(null);
+        setCompareSnapshotId(null);
       }
-      setIsHydrating(false);
     }
 
-    void hydrate();
+    void hydrate(true);
+
+    const unsubscribe = subscribeToStorageChanges(() => {
+      void hydrate(false);
+    });
+
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 
-  // Initialize Lenis smooth scroll synchronized with GSAP ScrollTrigger
+  // Sync browser Back/Forward navigation with activeView, activeTab, and 404 path
   useEffect(() => {
-    return initLenisSmoothScroll();
+    const onPopState = () => {
+      const unknown = !isKnownAppPath();
+      setIsNotFoundPath(unknown);
+      if (unknown) return;
+
+      const next = readUrlNavState();
+      if (next.tab) {
+        setActiveTab(next.tab);
+      }
+      if (next.view === 'dashboard' && activeSnapshots.length > 0) {
+        setActiveView('dashboard');
+      } else if (next.view === 'upload') {
+        setActiveView('upload');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [activeSnapshots.length]);
+
+  const navigateToHomeFrom404 = () => {
+    setIsNotFoundPath(false);
+    const targetView = activeSnapshots.length > 0 ? 'dashboard' : 'upload';
+    const targetTab: AccountTab = 'notFollowingBack';
+    setActiveView(targetView);
+    setActiveTab(targetTab);
+    const url = new URL(window.location.href);
+    url.pathname = '/';
+    url.searchParams.set('view', targetView);
+    if (targetView === 'dashboard') {
+      url.searchParams.set('tab', targetTab);
+    } else {
+      url.searchParams.delete('tab');
+    }
+    window.history.pushState({ view: targetView, tab: targetTab }, '', `${url.pathname}${url.search}`);
+  };
+
+  const navigateToView = (view: 'upload' | 'dashboard', tab: AccountTab = activeTab) => {
+    setIsNotFoundPath(false);
+    setActiveView(view);
+    if (tab !== activeTab) setActiveTab(tab);
+    writeUrlNavState(view, tab, 'push');
+  };
+
+  const handleChangeTab = (tab: AccountTab) => {
+    setActiveTab(tab);
+    writeUrlNavState('dashboard', tab, 'push');
+  };
+
+  // Initialize Lenis smooth scroll synchronized with GSAP ScrollTrigger & webfont loading
+  useEffect(() => {
+    const teardownLenis = initLenisSmoothScroll();
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) refreshScrollTriggers();
+    });
+    return () => {
+      cancelled = true;
+      teardownLenis();
+    };
   }, []);
 
   useEffect(() => {
     smoothScrollTo(0, { immediate: true });
     refreshScrollTriggers();
   }, [activeView, activeSnapshotId]);
+
+  useEffect(() => {
+    refreshScrollTriggers();
+  }, [compareSnapshotId, uploadError]);
 
   const currentSnapshot = useMemo(() => {
     if (activeSnapshots.length === 0) return null;
@@ -111,17 +330,42 @@ export function App() {
     return diffSnapshots(currentSnapshot, compareSnapshot);
   }, [currentSnapshot, compareSnapshot]);
 
+  const handleCancelUpload = () => {
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = null;
+    setIsProcessing(false);
+    setProgress(null);
+    setUploadError(null);
+  };
+
   const handleFilesSelected = async (files: File[]) => {
+    uploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+
     setUploadError(null);
     setIsProcessing(true);
     setProgress({ percent: 5, stage: 'Menyiapkan file...' });
 
     try {
-      const archive = await processUploadedFiles(files, (p) => setProgress(p));
+      const archive = await processUploadedFiles(
+        files,
+        (p) => {
+          if (!controller.signal.aborted) {
+            setProgress(p);
+          }
+        },
+        controller.signal
+      );
+
+      if (controller.signal.aborted) return;
+
       const newSnap = createSnapshotFromArchive(archive);
       const previousLatest = savedSnapshots[0] ?? null;
 
       const saveRes = await saveSnapshot(newSnap);
+      if (controller.signal.aborted) return;
+
       if (!saveRes.persisted) {
         setStorageUnavailable(true);
       }
@@ -131,9 +375,13 @@ export function App() {
       setSavedSnapshots(nextSaved);
       setActiveSnapshotId(newSnap.id);
       setCompareSnapshotId(previousLatest ? previousLatest.id : null);
-      setActiveTab(previousLatest ? 'recentUnfollowers' : 'notFollowingBack');
-      setActiveView('dashboard');
+      const nextTab: AccountTab = previousLatest ? 'recentUnfollowers' : 'notFollowingBack';
+      setActiveTab(nextTab);
+      navigateToView('dashboard', nextTab);
     } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted) {
+        return;
+      }
       if (err instanceof ArchiveValidationError) {
         setUploadError({
           code: err.code,
@@ -150,8 +398,11 @@ export function App() {
         });
       }
     } finally {
-      setIsProcessing(false);
-      setProgress(null);
+      if (uploadAbortRef.current === controller) {
+        uploadAbortRef.current = null;
+        setIsProcessing(false);
+        setProgress(null);
+      }
     }
   };
 
@@ -163,7 +414,7 @@ export function App() {
     setActiveSnapshotId(newer.id);
     setCompareSnapshotId(older.id);
     setActiveTab('notFollowingBack');
-    setActiveView('dashboard');
+    navigateToView('dashboard', 'notFollowingBack');
   };
 
   const handleExitDemo = () => {
@@ -173,17 +424,25 @@ export function App() {
       setActiveSnapshotId(savedSnapshots[0].id);
       setCompareSnapshotId(savedSnapshots[1]?.id ?? null);
       setActiveTab('notFollowingBack');
-      setActiveView('dashboard');
+      navigateToView('dashboard', 'notFollowingBack');
     } else {
       setActiveSnapshotId(null);
       setCompareSnapshotId(null);
-      setActiveView('upload');
+      navigateToView('upload', 'notFollowingBack');
+    }
+  };
+
+  const syncStorageHealth = async () => {
+    const available = await isStorageAvailable();
+    if (!available) {
+      setStorageUnavailable(true);
     }
   };
 
   const handleRenameSnapshot = async (id: string, newLabel: string) => {
     if (isDemoMode) return;
     const updated = await renameSnapshot(id, newLabel);
+    await syncStorageHealth();
     if (!updated) return;
     setSavedSnapshots((prev) => prev.map((s) => (s.id === id ? updated : s)));
   };
@@ -191,13 +450,14 @@ export function App() {
   const handleDeleteSnapshot = async (id: string) => {
     if (isDemoMode) return;
     await deleteSnapshot(id);
+    await syncStorageHealth();
     const remaining = savedSnapshots.filter((s) => s.id !== id);
     setSavedSnapshots(remaining);
 
     if (remaining.length === 0) {
       setActiveSnapshotId(null);
       setCompareSnapshotId(null);
-      setActiveView('upload');
+      navigateToView('upload', 'notFollowingBack');
     } else {
       setActiveSnapshotId(remaining[0].id);
       setCompareSnapshotId(remaining[1]?.id ?? null);
@@ -206,13 +466,14 @@ export function App() {
 
   const handleClearAll = async () => {
     await clearAllLocalData();
+    await syncStorageHealth();
     setSavedSnapshots([]);
     setSavedWhitelist([]);
     setDemoSnapshots(null);
     setDemoWhitelist([]);
     setActiveSnapshotId(null);
     setCompareSnapshotId(null);
-    setActiveView('upload');
+    navigateToView('upload', 'notFollowingBack');
   };
 
   const handleAddWhitelist = async (username: string) => {
@@ -225,6 +486,7 @@ export function App() {
       return;
     }
     const next = await addToWhitelist(cleaned);
+    await syncStorageHealth();
     setSavedWhitelist(next);
   };
 
@@ -236,6 +498,7 @@ export function App() {
       return;
     }
     const next = await removeFromWhitelist(cleaned);
+    await syncStorageHealth();
     setSavedWhitelist(next);
   };
 
@@ -252,7 +515,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen flex-col bg-[#F4EBDD] text-[#1B1814]">
+      <div className="flex min-h-dvh flex-col bg-[#F4EBDD] text-[#1B1814]">
         <a href="#main-content" className="wf-skip-link">
           Loncat ke konten utama
         </a>
@@ -263,26 +526,61 @@ export function App() {
         whitelistCount={activeWhitelist.length}
         onNavigateUpload={() => {
           setUploadError(null);
-          setActiveView('upload');
+          navigateToView('upload');
         }}
         onNavigateDashboard={() => {
           if (activeSnapshots.length > 0) {
-            setActiveView('dashboard');
+            navigateToView('dashboard');
           }
         }}
         onLoadDemo={handleLoadDemo}
-        onOpenWhitelist={() => setIsWhitelistOpen(true)}
+        onOpenWhitelist={openWhitelistModal}
       />
 
       <main id="main-content" className="flex-1">
-        {isHydrating ? (
-          <div className="wf-paper-section py-24 text-center">
-            <p role="status" className="text-[16px] text-[#656058]">
-              Memuat riwayat lokal dari browser...
-            </p>
-          </div>
+        {isNotFoundPath ? (
+          <section
+            aria-labelledby="not-found-heading"
+            className="wf-paper-section"
+            style={{ paddingTop: 'clamp(3.5rem, 6vw, 6rem)', paddingBottom: 'var(--wf-section-y)' }}
+          >
+            <div className="wf-hairline-backdrop" aria-hidden="true">
+              <div className="wf-hairline-col" />
+              <div className="wf-hairline-col" />
+              <div className="wf-hairline-col" />
+              <div className="wf-hairline-col" />
+            </div>
+            <div className="wf-container">
+              <div className="wf-grid-4">
+                <div className="wf-cell col-span-2 min-[720px]:col-span-4 min-[1100px]:col-span-1">
+                  <span className="wf-label-md text-[#A4461F]">404</span>
+                </div>
+                <div className="wf-cell col-span-2 min-[720px]:col-span-4 min-[1100px]:col-span-3">
+                  <h1 id="not-found-heading" className="wf-headline-lg text-[#1B1814]">
+                    Halaman tidak ditemukan.
+                  </h1>
+                  <p className="mt-4 max-w-[48ch] break-all text-base leading-[1.55] text-[#656058]">
+                    Alamat <span className="font-semibold text-[#1B1814]">{window.location.pathname}</span>{' '}
+                    tidak tersedia di Folls. Kembali ke beranda untuk mengunggah arsip atau membuka
+                    dashboard lokal Anda.
+                  </p>
+                  <div className="mt-6">
+                    <button
+                      type="button"
+                      onClick={navigateToHomeFrom404}
+                      className="wf-btn-primary"
+                    >
+                      Kembali ke Beranda
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : isHydrating ? (
+          <DashboardLoadingSkeleton label="Memuat riwayat lokal dari browser..." />
         ) : showingDashboard ? (
-          <>
+          <Suspense fallback={<DashboardLoadingSkeleton label="Memuat tampilan dashboard..." />}>
             <DashboardStats
               snapshot={currentSnapshot}
               analysis={analysis}
@@ -292,7 +590,7 @@ export function App() {
               onExitDemo={handleExitDemo}
               onUploadReal={() => {
                 setUploadError(null);
-                setActiveView('upload');
+                navigateToView('upload');
               }}
             />
 
@@ -309,28 +607,31 @@ export function App() {
               onRenameSnapshot={handleRenameSnapshot}
               onDeleteSnapshot={handleDeleteSnapshot}
               onClearAll={handleClearAll}
-              onSelectDiffTab={setActiveTab}
-              onOpenWhitelist={() => setIsWhitelistOpen(true)}
+              onSelectDiffTab={handleChangeTab}
+              onOpenWhitelist={openWhitelistModal}
             />
 
             <AccountTable
               analysis={analysis}
               diff={diff}
               activeTab={activeTab}
-              onChangeTab={setActiveTab}
+              onChangeTab={handleChangeTab}
               onAddWhitelist={handleAddWhitelist}
+              onRemoveWhitelist={handleRemoveWhitelist}
             />
-          </>
+          </Suspense>
         ) : (
           <UploadDropzone
             onFilesSelected={handleFilesSelected}
             onLoadDemo={handleLoadDemo}
+            onDismissError={() => setUploadError(null)}
+            onCancelProcessing={handleCancelUpload}
             hasSavedSnapshots={savedSnapshots.length > 0}
             onReturnToDashboard={() => {
               setDemoSnapshots(null);
               setActiveSnapshotId(savedSnapshots[0]?.id ?? null);
               setCompareSnapshotId(savedSnapshots[1]?.id ?? null);
-              setActiveView('dashboard');
+              navigateToView('dashboard');
             }}
             isProcessing={isProcessing}
             progress={progress}
@@ -342,18 +643,22 @@ export function App() {
       <Footer
         onNavigateUpload={() => {
           setUploadError(null);
-          setActiveView('upload');
+          navigateToView('upload');
         }}
         onLoadDemo={handleLoadDemo}
       />
 
-      <WhitelistModal
-        isOpen={isWhitelistOpen}
-        usernames={activeWhitelist}
-        onClose={() => setIsWhitelistOpen(false)}
-        onAdd={handleAddWhitelist}
-        onRemove={handleRemoveWhitelist}
-      />
+      {hasLoadedWhitelistModal && (
+        <Suspense fallback={null}>
+          <WhitelistModal
+            isOpen={isWhitelistOpen}
+            usernames={activeWhitelist}
+            onClose={() => setIsWhitelistOpen(false)}
+            onAdd={handleAddWhitelist}
+            onRemove={handleRemoveWhitelist}
+          />
+        </Suspense>
+      )}
       </div>
     </MotionConfig>
   );

@@ -24,19 +24,32 @@ describe('parser.ts — path classification & username normalization', () => {
     expect(classifyArchivePath('media/posts_1.json')).toBeNull();
   });
 
-  it('normalizes usernames cleanly and rejects invalid or reserved values', () => {
+  it('normalizes usernames cleanly and rejects invalid, illegal, or reserved values', () => {
     expect(normalizeUsername('  @Razan_Dev  ')).toBe('razan_dev');
     expect(normalizeUsername('Alice.ID')).toBe('alice.id');
+    expect(normalizeUsername('USER_123.NAME')).toBe('user_123.name');
     expect(normalizeUsername('has space')).toBeNull();
     expect(normalizeUsername('explore')).toBeNull();
     expect(normalizeUsername('')).toBeNull();
+    expect(normalizeUsername('=SUM(1+1)')).toBeNull();
+    expect(normalizeUsername('user?query=1')).toBeNull();
+    expect(normalizeUsername('user#hash')).toBeNull();
+    expect(normalizeUsername('user<script>')).toBeNull();
+    expect(normalizeUsername('user"quote')).toBeNull();
+    expect(normalizeUsername('a'.repeat(31))).toBeNull();
   });
 
-  it('extracts username from both classic and /_u/ Instagram URLs', () => {
+  it('extracts username from valid Instagram URLs and blocks spoofing or unsafe protocols', () => {
     expect(extractUsernameFromHref('https://www.instagram.com/Nadia.Art/')).toBe('nadia.art');
-    expect(extractUsernameFromHref('https://www.instagram.com/_u/creator_xyz?igsh=abc')).toBe('creator_xyz');
+    expect(extractUsernameFromHref('https://instagram.com/Alice_Dev/')).toBe('alice_dev');
+    expect(extractUsernameFromHref('http://m.instagram.com/_u/creator_xyz?igsh=abc')).toBe('creator_xyz');
     expect(extractUsernameFromHref('https://www.instagram.com/p/C123456/')).toBeNull();
     expect(extractUsernameFromHref('https://example.com/not_ig')).toBeNull();
+    expect(extractUsernameFromHref('https://instagram.com.evil.test/victim')).toBeNull();
+    expect(extractUsernameFromHref('https://evilinstagram.com/victim')).toBeNull();
+    expect(extractUsernameFromHref('javascript:alert(1)')).toBeNull();
+    expect(extractUsernameFromHref('data:text/html,instagram.com/victim')).toBeNull();
+    expect(extractUsernameFromHref('ftp://instagram.com/victim')).toBeNull();
   });
 });
 

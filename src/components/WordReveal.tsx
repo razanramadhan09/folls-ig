@@ -11,6 +11,7 @@ interface WordRevealProps {
   id?: string;
   className?: string;
   delay?: number;
+  animateOnChange?: boolean;
 }
 
 export function WordReveal({
@@ -19,13 +20,16 @@ export function WordReveal({
   id,
   className = '',
   delay = 0,
+  animateOnChange = true,
 }: WordRevealProps) {
   const containerRef = useRef<HTMLHeadingElement>(null);
+  const hasRevealedOnceRef = useRef(false);
   const words = text.trim().split(/\s+/).filter(Boolean);
 
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || prefersReducedMotion()) return;
+    if (!animateOnChange && hasRevealedOnceRef.current) return;
 
     const ctx = gsap.context(() => {
       const wordInners = el.querySelectorAll<HTMLElement>('.wf-word-inner');
@@ -45,6 +49,9 @@ export function WordReveal({
           delay,
           ease: 'power3.out',
           clearProps: 'transform,opacity,willChange',
+          onStart: () => {
+            hasRevealedOnceRef.current = true;
+          },
           scrollTrigger: {
             trigger: el,
             start: 'top 92%',
@@ -57,16 +64,21 @@ export function WordReveal({
     return () => {
       ctx.revert();
     };
-  }, [text, delay]);
+  }, [text, delay, animateOnChange]);
 
   const Tag = as;
 
   return (
-    <Tag ref={containerRef} id={id} className={className} aria-label={text}>
+    <Tag
+      ref={containerRef}
+      id={id}
+      className={`max-w-full break-words ${className}`}
+      aria-label={text}
+    >
       {words.map((word, index) => (
         <span key={`${word}-${index}`} aria-hidden="true">
-          <span className="inline-block overflow-hidden align-top pb-[0.09em] -mb-[0.09em]">
-            <span className="wf-word-inner inline-block will-change-transform">
+          <span className="inline-block max-w-full overflow-hidden align-top pb-[0.09em] -mb-[0.09em]">
+            <span className="wf-word-inner inline-block max-w-full break-words will-change-transform">
               {word}
             </span>
           </span>

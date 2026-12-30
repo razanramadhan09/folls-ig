@@ -95,10 +95,29 @@ describe('analyzer.ts — sorting, CSV export & 20k scale performance', () => {
     expect(sortAccounts(list, 'oldest').map((a) => a.username)).toEqual(['charlie', 'alpha', 'bravo']);
   });
 
-  it('builds UTF-8 BOM CSV with escaped cells', () => {
+  it('builds UTF-8 BOM CSV without @ prefix on Username and neutralizes CSV formula injection', () => {
     const csv = buildAccountsCsv([acc('alice', 1700000000)]);
     expect(csv.startsWith('\uFEFFUsername,Profil Instagram,Tanggal')).toBe(true);
-    expect(csv).toContain('@alice,https://www.instagram.com/alice/');
+    expect(csv).toContain('\nalice,https://www.instagram.com/alice/,');
+
+    const maliciousRows: IgAccount[] = [
+      { username: '=CMD|\' /C calc\'!A0', href: 'https://www.instagram.com/x/', timestamp: null },
+      { username: '+1+1', href: 'https://www.instagram.com/x/', timestamp: null },
+      { username: '-SUM(A1)', href: 'https://www.instagram.com/x/', timestamp: null },
+      { username: '@SUM(1)', href: 'https://www.instagram.com/x/', timestamp: null },
+      { username: '\t=1', href: 'https://www.instagram.com/x/', timestamp: null },
+      { username: '\r=1', href: 'https://www.instagram.com/x/', timestamp: null },
+    ];
+
+    const safeCsv = buildAccountsCsv(maliciousRows);
+    const lines = safeCsv.split('\n').slice(1);
+
+    expect(lines[0]).toMatch(/^'=CMD\|/);
+    expect(lines[1]).toMatch(/^'\+1\+1,/);
+    expect(lines[2]).toMatch(/^'-SUM\(A1\),/);
+    expect(lines[3]).toMatch(/^'@SUM\(1\),/);
+    expect(lines[4]).toMatch(/^'\t=1,/);
+    expect(lines[5]).toBe('"\'\r=1",https://www.instagram.com/x/,Tanggal tidak tersedia');
   });
 
   it('analyzes and diffs 20,000+ accounts in O(n) well under 1.5s', () => {

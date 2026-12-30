@@ -5,6 +5,10 @@ import type {
   RawMetaEntry,
   RawMetaStringListItem,
 } from '../types/instagram';
+import { isInstagramHostname } from './url';
+
+const VALID_USERNAME_RE = /^[a-z0-9._]{1,30}$/;
+const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 
 export const FOLLOWERS_JSON_REGEX = /(?:^|\/)followers(?:_\d+)?\.json$/i;
 export const FOLLOWING_JSON_REGEX = /(?:^|\/)following(?:_\d+)?\.json$/i;
@@ -82,7 +86,7 @@ export function classifyArchivePath(filePath: string): ArchiveFileRole {
 export function normalizeUsername(raw: string | undefined | null): string | null {
   if (typeof raw !== 'string') return null;
   const cleaned = raw.trim().toLowerCase().replace(/^@/, '');
-  if (!cleaned || /\s/.test(cleaned) || cleaned.includes('/')) {
+  if (!cleaned || !VALID_USERNAME_RE.test(cleaned)) {
     return null;
   }
   if (RESERVED_INSTAGRAM_PATHS.has(cleaned)) {
@@ -96,8 +100,14 @@ export function extractUsernameFromHref(href: string | undefined | null): string
 
   try {
     const trimmed = href.trim();
-    const url = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
-    if (!url.hostname.toLowerCase().includes('instagram.com')) {
+    const candidateUrl = URL_SCHEME_RE.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const url = new URL(candidateUrl);
+
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      return null;
+    }
+
+    if (!isInstagramHostname(url.hostname)) {
       return null;
     }
 
