@@ -1,92 +1,482 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+:root {
+  --wf-primary: #1B1814;
+  --wf-on-primary: #FFF4E6;
+  --wf-secondary: #FFF4E6;
+  --wf-on-secondary: #1B1814;
+  --wf-tertiary: #A4461F;
+  --wf-on-tertiary: #FFF4E6;
+  --wf-tertiary-light: #E9A779;
+  --wf-surface: #F4EBDD;
+  --wf-on-surface: #1B1814;
+  --wf-on-surface-variant: #656058;
+  --wf-surface-card: #FFF4E6;
+  --wf-surface-night: #1D1814;
+  --wf-on-night: #FFF4E6;
+  --wf-on-night-variant: #C0B6AB;
+  --wf-hairline: rgba(27, 24, 20, 0.12);
+  --wf-hairline-dark: rgba(255, 244, 230, 0.16);
+  --wf-sunrise: #E9C9A6;
 
-@theme {
-  --color-mandarin: #FD550A;
-  --color-mandarin-dark: #D44100;
-  --color-forest: #0D5C47;
-  --color-forest-ink: #0B2820;
-  --color-crest: #E0F354;
-  --color-cream: #FAF6EE;
+  --wf-gutter: clamp(16px, 3.4vw, 48px);
+  --wf-cell: clamp(12px, 1.6vw, 24px);
+  --wf-section-y: clamp(44px, 6.5vw, 112px);
+  --wf-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
-  --font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --wf-font-serif: "Gloock", Georgia, serif;
+  --wf-font-sans: "Figtree", "Helvetica Neue", Arial, sans-serif;
 }
 
 @layer base {
   html {
-    font-family: var(--font-sans);
-    color-scheme: light;
+    font-family: var(--wf-font-sans);
+    background-color: var(--wf-surface);
+    color: var(--wf-on-surface);
     scroll-padding-top: 84px;
-  }
-
-  html.dark {
-    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
   }
 
   body {
-    @apply bg-[#FAF6EE] text-[#0B2820] transition-colors duration-200 dark:bg-[#081712] dark:text-[#F5F2E9];
-    font-feature-settings: "ss01" on, "cv01" on;
+    margin: 0;
+    background-color: var(--wf-surface);
+    color: var(--wf-on-surface);
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background-color: var(--wf-primary);
+    color: var(--wf-on-primary);
+  }
+
+  /* Pointer affordance on all enabled interactive controls (R-39) */
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* Wayfarer double focus ring readable on paper and dark surfaces */
+  a:focus-visible,
+  button:focus-visible,
+  select:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: 0 0 0 2px #FFF4E6, 0 0 0 4px #1B1814;
   }
 
   h1, h2, h3 {
-    font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    text-wrap: balance;
   }
 
-  a:focus-visible,
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  [role="button"]:focus-visible {
-    outline: 2px solid #FD550A;
-    outline-offset: 2px;
+  p {
+    text-wrap: pretty;
   }
 }
 
-.font-display {
-  font-family: var(--font-display);
-  letter-spacing: -0.03em;
+/* Wayfarer Typography Scale */
+.wf-serif {
+  font-family: var(--wf-font-serif);
+  font-weight: 400;
+  font-style: normal;
 }
 
-.font-mono-num {
-  font-family: var(--font-mono);
+.wf-headline-xl {
+  font-family: var(--wf-font-serif);
+  font-weight: 400;
+  font-size: clamp(38px, 5vw, 78px);
+  line-height: 0.96;
+  letter-spacing: -0.025em;
+}
+
+.wf-headline-lg {
+  font-family: var(--wf-font-serif);
+  font-weight: 400;
+  font-size: clamp(32px, 4vw, 60px);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+}
+
+.wf-headline-md {
+  font-family: var(--wf-font-serif);
+  font-weight: 400;
+  font-size: clamp(28px, 3vw, 46px);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+}
+
+.wf-headline-sm {
+  font-family: var(--wf-font-serif);
+  font-weight: 400;
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+
+.wf-figure-lg {
+  font-family: var(--wf-font-serif);
+  font-weight: 400;
+  font-size: clamp(40px, 4.2vw, 64px);
+  line-height: 0.92;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
-.skip-link {
+.wf-figure-md {
+  font-family: var(--wf-font-serif);
+  font-weight: 400;
+  font-size: clamp(24px, 2.2vw, 30px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-label-md {
+  font-family: var(--wf-font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.wf-label-sm {
+  font-family: var(--wf-font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.wf-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Four-point star signature (clip-path) */
+.wf-star {
+  display: inline-block;
+  flex-shrink: 0;
+  clip-path: polygon(
+    50% 0%,
+    61% 39%,
+    100% 50%,
+    61% 61%,
+    50% 100%,
+    39% 61%,
+    0% 50%,
+    39% 39%
+  );
+}
+
+/* Wayfarer Four-Column Hairline Grid on Paper Sections */
+.wf-paper-section {
+  position: relative;
+  background-color: var(--wf-surface);
+  color: var(--wf-on-surface);
+  padding-inline: var(--wf-gutter);
+}
+
+.wf-hairline-backdrop {
+  position: absolute;
+  inset: 0 var(--wf-gutter);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.wf-hairline-col {
+  border-left: 1px solid var(--wf-hairline);
+}
+
+.wf-hairline-col:last-child {
+  border-right: 1px solid var(--wf-hairline);
+}
+
+.wf-grid-4 {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.wf-cell {
+  padding: var(--wf-cell);
+  min-width: 0;
+}
+
+@media (max-width: 719px) {
+  .wf-hairline-backdrop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wf-hairline-col:nth-child(3),
+  .wf-hairline-col:nth-child(4) {
+    display: none;
+  }
+
+  .wf-hairline-col:nth-child(2) {
+    border-right: 1px solid var(--wf-hairline);
+  }
+
+  .wf-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@layer components {
+/* Wayfarer Buttons & Arrow Links */
+.wf-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background-color: var(--wf-primary);
+  color: var(--wf-on-primary);
+  font-family: var(--wf-font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  border: 0;
+  transition: background-color 200ms var(--wf-ease), transform 200ms var(--wf-ease);
+}
+
+.wf-btn-primary:hover:not(:disabled) {
+  background-color: #000000;
+  transform: translateY(-1px);
+}
+
+.wf-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.wf-btn-primary:disabled {
+  opacity: 0.45;
+}
+
+.wf-btn-on-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background-color: var(--wf-secondary);
+  color: var(--wf-on-secondary);
+  font-family: var(--wf-font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  border: 0;
+  transition: background-color 200ms var(--wf-ease), transform 200ms var(--wf-ease);
+}
+
+.wf-btn-on-dark:hover:not(:disabled) {
+  background-color: #FFFFFF;
+  transform: translateY(-1px);
+}
+
+.wf-chip-paper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background-color: transparent;
+  color: var(--wf-on-surface);
+  border: 1px solid var(--wf-hairline);
+  font-family: var(--wf-font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color 200ms var(--wf-ease), border-color 200ms var(--wf-ease), transform 200ms var(--wf-ease);
+}
+
+.wf-chip-paper:hover:not(:disabled) {
+  border-color: var(--wf-primary);
+  background-color: rgba(27, 24, 20, 0.04);
+  transform: translateY(-1px);
+}
+
+.wf-chip-paper:disabled {
+  opacity: 0.42;
+}
+
+.wf-link-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 0 3px;
+  color: var(--wf-on-surface);
+  font-family: var(--wf-font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  transition: gap 200ms var(--wf-ease), color 200ms var(--wf-ease);
+}
+
+.wf-link-arrow-text {
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 3px;
+}
+
+.wf-link-arrow:hover:not(:disabled) {
+  gap: 12px;
+}
+
+/* Wayfarer Input Row (56px pill) */
+.wf-input-row {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 6px;
+  border-radius: 999px;
+  background-color: var(--wf-surface-card);
+  color: var(--wf-on-surface);
+  box-shadow: inset 0 0 0 1px var(--wf-hairline);
+  transition: box-shadow 200ms var(--wf-ease);
+}
+
+.wf-input-row-in-card {
+  background-color: var(--wf-surface);
+}
+
+.wf-input-row:focus-within {
+  box-shadow: 0 0 0 2px #FFF4E6, 0 0 0 4px #1B1814;
+}
+
+.wf-input-row[data-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--wf-tertiary);
+}
+
+.wf-input-row input,
+.wf-input-row select {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  background: transparent;
+  border: 0;
+  color: var(--wf-on-surface);
+  font-family: var(--wf-font-sans);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.wf-input-row select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+}
+
+.wf-input-row input:focus,
+.wf-input-row select:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Wayfarer Cards */
+.wf-card-panel {
+  background-color: var(--wf-surface-card);
+  color: var(--wf-on-surface);
+  border-radius: 22px;
+  padding: clamp(18px, 2.4vw, 28px);
+}
+
+.wf-card-info {
+  background-color: var(--wf-surface-card);
+  color: var(--wf-on-secondary);
+  border-radius: 22px;
+  padding: clamp(18px, 2.2vw, 24px);
+}
+
+.wf-surface-lifted {
+  box-shadow: 0 22px 60px rgba(20, 10, 4, 0.22);
+}
+
+/* Mobile swipeable tablist scrollbar polish */
+.wf-tabs-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(27, 24, 20, 0.22) transparent;
+}
+
+.wf-tabs-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+
+.wf-tabs-scroll::-webkit-scrollbar-thumb {
+  background: rgba(27, 24, 20, 0.22);
+  border-radius: 999px;
+}
+
+/* Wayfarer Accordion grid-template-rows animation */
+.wf-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 450ms var(--wf-ease);
+}
+
+.wf-accordion-body[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.wf-accordion-inner {
+  overflow: hidden;
+}
+
+/* Skip link for keyboard navigation (R-32) */
+.wf-skip-link {
   position: fixed;
   top: -100px;
   left: 16px;
   z-index: 60;
-  padding: 10px 18px;
-  border-radius: 9999px;
-  background: #0D5C47;
-  color: #FAF6EE;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  transition: top 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background-color: var(--wf-primary);
+  color: var(--wf-on-primary);
+  font-size: 14px;
+  font-weight: 600;
+  transition: top 150ms var(--wf-ease);
 }
 
-.skip-link:focus {
+.wf-skip-link:focus {
   top: 14px;
 }
-
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  @apply rounded-full bg-[#0D5C47]/25 dark:bg-[#E0F354]/25;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-[#0D5C47]/45 dark:bg-[#E0F354]/45;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,84 +1,89 @@
-export interface InstagramAccount {
+export interface RawMetaStringListItem {
+  href?: string;
+  value?: string;
+  timestamp?: number;
+}
+
+export interface RawMetaEntry {
+  title?: string;
+  media_list_data?: unknown[];
+  string_list_data?: RawMetaStringListItem[];
+}
+
+export interface IgAccount {
   username: string;
   href: string;
-  timestamp: number | null; // Unix timestamp in seconds
+  timestamp: number | null;
 }
 
-export type LostFollowerStatus =
-  | 'unfollowed'
-  | 'deactivated_or_blocked'
-  | 'likely_renamed';
+export type ArchiveErrorCode =
+  | 'HTML_EXPORT_DETECTED'
+  | 'MISSING_REQUIRED_FILES'
+  | 'INVALID_JSON'
+  | 'INVALID_ARCHIVE'
+  | 'STORAGE_UNAVAILABLE';
 
-export interface LostFollowerAccount extends InstagramAccount {
-  status: LostFollowerStatus;
-  reason: string;
-  wasMutual?: boolean;
-  possibleNewUsername?: string;
-}
-
-export interface ParsedInstagramData {
-  followers: InstagramAccount[];
-  following: InstagramAccount[];
-  pendingRequests: InstagramAccount[];
-  recentlyUnfollowedByYou: InstagramAccount[];
-  sourceFormat: 'zip-json' | 'zip-html' | 'files-json' | 'files-html' | 'demo';
+export interface ParsedArchive {
+  followers: IgAccount[];
+  following: IgAccount[];
+  pendingRequests: IgAccount[];
   detectedFiles: string[];
-  parsedAt: number; // Unix timestamp in milliseconds
+  parsedAt: number;
+  warnings: string[];
 }
 
-export interface SnapshotRecord {
-  id: string;
-  label: string;
-  createdAt: number; // Unix timestamp in milliseconds
-  followers: InstagramAccount[];
-  following: InstagramAccount[];
-  pendingRequests: InstagramAccount[];
-  recentlyUnfollowedByYou: InstagramAccount[];
-  sourceFormat: ParsedInstagramData['sourceFormat'];
+export interface AnalysisStats {
+  followersCount: number;
+  followingCount: number;
+  mutualsCount: number;
+  notFollowingBackCount: number;
+  fansCount: number;
+  pendingCount: number;
+  whitelistedCount: number;
+  followBackRatio: number;
 }
 
 export interface AnalysisResult {
-  neverFollowed: InstagramAccount[]; // You follow them, they don't follow you (excluding deactivated & known unfollowers)
-  detectedDeactivatedInSnapshot: LostFollowerAccount[]; // Deleted placeholder or manually marked deactivated
-  notFollowedBackByYou: InstagramAccount[]; // They follow you, you don't follow them back
-  mutuals: InstagramAccount[]; // Mutual followers
-  pendingRequests: InstagramAccount[];
-  recentlyUnfollowedByYou: InstagramAccount[];
-  stats: {
-    followersCount: number;
-    followingCount: number;
-    mutualsCount: number;
-    neverFollowedCount: number;
-    notFollowedBackByYouCount: number;
-    pendingCount: number;
-    ratio: number; // followers / following
-    followBackRate: number; // % of following who follow back
-  };
+  mutuals: IgAccount[];
+  notFollowingBack: IgAccount[];
+  fans: IgAccount[];
+  pendingRequests: IgAccount[];
+  whitelistedAccounts: IgAccount[];
+  stats: AnalysisStats;
 }
 
-export interface SnapshotDiffResult {
-  previousSnapshotId: string;
-  previousLabel: string;
-  previousDate: number;
-  currentSnapshotId: string;
-  currentLabel: string;
-  currentDate: number;
-  unfollowedYou: LostFollowerAccount[]; // All accounts in previous followers absent in current
-  lostFollowerBreakdown: {
-    unfollowed: LostFollowerAccount[];
-    deactivatedOrBlocked: LostFollowerAccount[];
-    likelyRenamed: LostFollowerAccount[];
-  };
-  newFollowers: InstagramAccount[]; // Not in previous followers, present in current
-  youUnfollowed: InstagramAccount[]; // Were in previous following, gone in current
-  youFollowed: InstagramAccount[]; // Not in previous following, present in current
+export interface Snapshot {
+  id: string;
+  label: string;
+  createdAt: number;
+  followers: IgAccount[];
+  following: IgAccount[];
+  pendingRequests: IgAccount[];
+  detectedFiles?: string[];
+  warnings?: string[];
+}
+
+export interface SnapshotDiff {
+  olderId: string;
+  olderLabel: string;
+  olderDate: number;
+  newerId: string;
+  newerLabel: string;
+  newerDate: number;
+  newFollowers: IgAccount[];
+  recentUnfollowers: IgAccount[];
+  newFollowing: IgAccount[];
+  unfollowedByMe: IgAccount[];
 }
 
 export type AccountTab =
-  | 'unfollow'
-  | 'deactivated'
-  | 'neverFollowed'
-  | 'notFollowedBackByYou'
-  | 'mutuals';
+  | 'notFollowingBack'
+  | 'mutuals'
+  | 'fans'
+  | 'pendingRequests'
+  | 'recentUnfollowers'
+  | 'newFollowers'
+  | 'newFollowing'
+  | 'unfollowedByMe';
 
-export type SortOption = 'newest' | 'oldest' | 'az' | 'za';
+export type SortOption = 'az' | 'za' | 'newest' | 'oldest';
